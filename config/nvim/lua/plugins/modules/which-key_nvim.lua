@@ -47,7 +47,17 @@ return {
       { ":", ":", desc = "<Plug>(cmdpalette)" },
       { "<leader>p", group = "Formatting" },
       { "<leader>pl", "gql", desc = "Format comments in line" },
-      { "<leader>pp", "gqip", desc = "Format comments in paragraph" },
+      {
+        "<leader>pp",
+        function()
+          if vim.bo.filetype == "markdown" then
+            require("plongitudes.markdown_reflow").reflow()
+          else
+            vim.cmd("normal! gqip")
+          end
+        end,
+        desc = "Format paragraph",
+      },
 
       { "<leader>a", group = "[A]nthropic Claude Code" },
       { "<leader>aa", "<cmd>ClaudeCode<cr>", desc = "Toggle Claude Code" },
