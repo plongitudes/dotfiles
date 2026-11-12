@@ -7,7 +7,7 @@
   # ~/mise.toml (below) round-trips through Nix the same way.
   tomlFormat = pkgs.formats.toml {};
 in {
-  imports = [./shell.nix ./darwin.nix];
+  imports = [./shell.nix ./darwin.nix ./claude.nix];
 
   # Derived from $USER at build time (this is why every build needs `--impure`),
   # so no username is committed to this public repo. homeDirectory follows from it.
@@ -47,6 +47,11 @@ in {
     # machines (assumes the repo is cloned to ~/.dotfiles, which it is).
     ".config/nvim".source =
       config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dotfiles/config/nvim";
+
+    # Sounds bin/tmux-agent-state plays for coding-agent states. Live symlink, so
+    # changing a sound needs no switch.
+    ".config/agent-alerts".source =
+      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/.dotfiles/config/agent-alerts";
 
     # Neovide (GUI) reads this. Point the prebuilt Neovide.app (a brew cask) at
     # the Nix nvim — a Finder-launched app has no ~/.nix-profile on PATH, so it

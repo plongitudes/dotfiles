@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Coding-agent state for the tmux status bar, and optionally a sound.
+#
+#   tmux-agent-state <state> [--sound]
+#
+#   working | permission | question | done | error | clear
+#
+# Claude Code hooks call this with their JSON payload on stdin. It
+# stores the state in the window option @agent, and tmux.conf draws it as a
+# coloured glyph inside the window's tab.
+#
+# --sound also plays the state's sound from ~/.config/agent-alerts/sounds.conf,
+# inside tmux or not
+#
+# Outside tmux ($TMUX_PANE unset) and without --sound it exits at once. It
+# always exits 0: a hook exiting 2 would block the agent, and any other failure
+# gets logged by it.
+#
+# Pending permission and question states belong to the session that raised
+# them (@agent_session). A subagent or a second agent in the same window cannot
+# replace them; only the owning session moves the window on.
+
+state="$1"
+sound=""
+[ "$2" = --sound ] && sound=1
+
+# Read stdin even when bailing: an agent writing a payload larger than the pipe
+# buffer to a hook that already exited gets a broken pipe.
+if [ -z "$TMUX_PANE" ] && [ -z "$sound" ]; then
+  [ -t 0 ] || cat >/dev/null
+  exit 0
+fi
+payload=""
+[ -t 0 ] || payload=$(cat)
+
+jq_field() {
+  printf '%s' "$payload" | jq -r "$1 // empty" 2>/dev/null
+}
+
+# sounds.conf holds state=sound lines. A bare name is a macOS system sound;
+# anything with a slash is a file path. A missing or empty entry is silence.
+play_sound() {
+  local conf="${XDG_CONFIG_HOME:-$HOME/.config}/agent-alerts/sounds.conf" name file
+  [ -r "$conf" ] || return
+  name=$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$conf" | tail -n 1)
+  name=${name%%[[:space:]]#*}
+  name=${name%"${name##*[![:space:]]}"}
+  [ -n "$name" ] || return
+  case "$name" in
+    "~/"*) file="$HOME/${name#"~/"}" ;;
+    */*) file="$name" ;;
+    *) file="/System/Library/Sounds/$name.aiff" ;;
+  esac
+  [ -r "$file" ] || return
+  # Detached, so the hook returns without waiting for the sound to finish.
+  (afplay "$file" </dev/null >/dev/null 2>&1 &)
+}
+
+[ -n "$sound" ] && play_sound "$state"
+[ -n "$TMUX_PANE" ] || exit 0
+
+session=$(jq_field .session_id)
+window=$(tmux display-message -p -t "$TMUX_PANE" '#{window_id}' 2>/dev/null) || exit 0
+[ -n "$window" ] || exit 0
+current=$(tmux show-options -wqv -t "$window" @agent 2>/dev/null)
+owner=$(tmux show-options -wqv -t "$window" @agent_session 2>/dev/null)
+
+case "$current" in
+  permission|question)
+    [ -n "$owner" ] && [ -n "$session" ] && [ "$owner" != "$session" ] && exit 0 ;;
+esac
+
+if [ "$state" = clear ]; then
+  tmux set-option -wqu -t "$window" @agent \; set-option -wqu -t "$window" @agent_session 2>/dev/null
+elif [ "$state" != "$current" ] || [ "$session" != "$owner" ]; then
+  # Skipped when nothing changed: PostToolUse calls this after every tool.
+  tmux set-option -wq -t "$window" @agent "$state" \; set-option -wq -t "$window" @agent_session "$session" 2>/dev/null
+fi
+exit 0

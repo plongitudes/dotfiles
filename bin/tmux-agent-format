@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Puts the coding-agent glyph inside each window's tab, between the index and
+# the window name. tmux.conf runs this after gruvbox has set the window formats.
+#
+# gruvbox draws a tab as "... #I <thin chevron>#[style] #W ...". While the
+# window has an @agent state, the thin chevron gives way to a dark block with
+# solid Powerline arrows at both ends, holding @agent_glyph in bold:
+#
+#   " 10 <solid>[ ! ]<solid> bd cleanup"
+#
+# The arrows take the tab's background from gruvbox's #[style], so the block
+# fits both the current tab and the others, in either gruvbox variant. Without
+# a state the tab draws exactly as gruvbox made it.
+#
+# A format that already holds the glyph, or that has no " #W", is left alone.
+
+block_bg=colour235
+# U+E0B1 and U+E0B0 as UTF-8 bytes; macOS's bash 3.2 has no $'\u...'.
+thin=$(printf '\356\202\261')
+solid=$(printf '\356\202\260')
+
+insert() {
+  local opt="$1" f head pre style tab_bg block
+  f=$(tmux show-options -gwv "$opt") || return
+  case "$f" in *@agent_glyph*) return ;; esac
+  head=${f%%' #W'*}
+  [ "$head" != "$f" ] || return
+  case "$head" in *'#['*) ;; *) return ;; esac
+  style="#[${head##*'#['}"
+  pre=${head%'#['*}
+  pre=${pre%"$thin"}
+  case "$style" in *bg=*) ;; *) return ;; esac
+  tab_bg=${style#*bg=}
+  tab_bg=${tab_bg%%[],]*}
+  # Separate #[...] directives: a comma inside a #{?...} branch would split it.
+  block="#[fg=${tab_bg}]#[bg=${block_bg}]${solid}#[bold]#{E:@agent_glyph}#[nobold]#[fg=${block_bg}]#[bg=${tab_bg}]${solid}"
+  tmux set-option -gw "$opt" "${pre}#{?@agent,${block},${thin}}${style}${f#"$head"}"
+}
+
+insert window-status-format
+insert window-status-current-format
