@@ -311,6 +311,9 @@ source ${HOME}/.aliases.zsh
 #bindkey -v
 #export KEYTIMEOUT=1
 
+# mole completions that should be added to nix later:
+if output="$(mole completion zsh 2>/dev/null)"; then eval "$output"; fi
+
 # iTerm2 integration
 #test -e "${HOME}/.iterm2_shell_integration.zsh" && \
 #    source "${HOME}/.iterm2_shell_integration.zsh" || true
