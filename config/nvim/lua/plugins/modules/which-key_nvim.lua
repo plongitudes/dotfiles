@@ -75,6 +75,9 @@ return {
       { "<leader>cd", "<cmd>Neogen<cr>", desc = "Generate [D]ocstring" },
       { "<leader>cD", "<cmd>Neogen class<cr>", desc = "Generate class docstring" },
 
+      { "<leader>j", group = "[J]SON" },
+      { "<leader>jc", "<cmd>JSONLConvert<cr>", desc = "[C]onvert between JSONL and JSON" },
+
       { "<leader>w", group = "[W]orkspace" },
 
       { "<leader>t", group = "[T]erminal" },
