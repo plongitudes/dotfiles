@@ -4,6 +4,14 @@ return {
   -- Filetype detection has to exist before `ft` can trigger the lazy load; the
   -- plugin's own ftdetect/ isn't on the runtimepath until it loads.
   init = function()
+    local bigfile_size = 1.5 * 1024 * 1024
+    local function jsonl_unless_huge(path)
+      return vim.fn.getfsize(path) <= bigfile_size and "jsonl" or nil
+    end
+    local pattern = {}
+    for _, ext in ipairs({ "jsonl", "jsonlines", "ndjson" }) do
+      pattern[".*%." .. ext] = { jsonl_unless_huge, { priority = 10 } }
+    end
     vim.filetype.add({
       extension = {
         jsonl = "jsonl",
