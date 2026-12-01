@@ -14,7 +14,7 @@ in {
   home.username = builtins.getEnv "USER";
 
   home.homeDirectory =
-    if pkgs.stdenv.isDarwin
+    if pkgs.stdenv.hostPlatform.isDarwin
     then "/Users/${config.home.username}"
     else "/home/${config.home.username}";
 

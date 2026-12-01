@@ -1,6 +1,6 @@
 # Mac-only pieces of the common profile. Imported unconditionally from
 # default.nix; the body is mkIf-gated so the same module is a no-op on the
-# NixOS VM. Separate file rather than `++ lib.optionals stdenv.isDarwin` inline
+# NixOS VM. Separate file rather than `++ lib.optionals stdenv.hostPlatform.isDarwin` inline
 # in default.nix because alejandra re-indents an entire list the moment a
 # binary operator follows it — a 150-line whitespace diff for one package.
 {
@@ -8,7 +8,7 @@
   lib,
   ...
 }: {
-  config = lib.mkIf pkgs.stdenv.isDarwin {
+  config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
     home.packages = [
       # blueutil — Bluetooth CLI, called from the Hammerspoon config (below) to
       # release a device on lock/sleep. From Nix rather than brew so the Lua can

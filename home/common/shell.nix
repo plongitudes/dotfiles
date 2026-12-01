@@ -19,7 +19,7 @@
   fzf-tab = pkgs.zsh-fzf-tab.overrideAttrs (old: {
     postInstall =
       (old.postInstall or "")
-      + lib.optionalString pkgs.stdenv.isDarwin ''
+      + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
         ln -s fzftab.so "$out/share/fzf-tab/modules/Src/aloxaf/fzftab.bundle"
       '';
   });
@@ -106,7 +106,7 @@ in {
     # ~/.zprofile (login shells). brew shellenv + the Obsidian CLI path are
     # macOS-only, so guard them — the NixOS VM has neither.
     profileExtra =
-      lib.optionalString pkgs.stdenv.isDarwin ''
+      lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
         eval "$(/opt/homebrew/bin/brew shellenv)"
         export PATH="$PATH:/Applications/Obsidian.app/Contents/MacOS"
       ''
