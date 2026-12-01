@@ -13,6 +13,7 @@ return {
       pattern[".*%." .. ext] = { jsonl_unless_huge, { priority = 10 } }
     end
     vim.filetype.add({
+      pattern = pattern,
       extension = {
         jsonl = "jsonl",
         jsonlines = "jsonl",
