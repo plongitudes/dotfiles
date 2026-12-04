@@ -165,11 +165,11 @@ return {
       { "gc", "<cmd>BufferLinePickClose<cr>", desc = "Select buffer to close" },
       { "gd", vim.lsp.buf.definition, desc = "Go to definition" },
       {
-        "gr",
+        "gk",
         function()
-          require("snacks").picker.lsp_references()
+          require("snacks").picker.keymaps()
         end,
-        desc = "Show LSP references",
+        desc = "Search [K]eymaps",
       },
       {
         "grr",

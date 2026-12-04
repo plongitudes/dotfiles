@@ -4,11 +4,10 @@ return {
   enabled = true,
   config = function()
     require("smart-splits").setup({
-      -- when moving cursor between splits, the neovim cursor will be kept
-      -- in the same relative position in the window
-      cursor_follows_swapped_bufs = false,
-      -- disable navigation when the current pane is zoomed in tmux
-      at_edge = "stop",
+      -- when swapping buffers, the cursor stays in the current window
+      swap = { move_cursor = false },
+      -- at the outermost window, stop instead of wrapping to the far side
+      move = { at_edge = "stop" },
     })
 
     -- navigation: Alt+h/j/k/l (matching previous nvim-tmux-navigation bindings)
