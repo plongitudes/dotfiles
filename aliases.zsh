@@ -358,6 +358,7 @@ function alf () {
 ###########################
 
 alias tm='tmux attach -d'
+alias t='tess'
 
 if [[ $(uname) == "Darwin" ]]; then
     function it2prof() { echo -e "\033]50;SetProfile=$1\a" }
