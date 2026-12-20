@@ -238,9 +238,20 @@ ssh_pubkey() {
     return 1
 }
 
+# Expands the GitHub shorthand `user/repo` to its SSH URL; anything else (a
+# full URL, an absolute path) passes through unchanged. GitHub is assumed
+# because that is where this repo itself lives.
+overlay_url() {
+    if printf '%s' "$1" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$'; then
+        printf 'git@github.com:%s.git\n' "${1%.git}"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
 UNDISCLOSED="${HOME}/.undisclosed"
 if [ ! -d "$UNDISCLOSED/.git" ]; then
-    OVERLAY_URL="$(ask "private overlay repo SSH URL (blank to skip)")"
+    OVERLAY_URL="$(overlay_url "$(ask "private overlay repo — user/repo or an SSH URL (blank to skip)")")"
     if [ -z "${OVERLAY_URL:-}" ]; then
         step "skipped — no private overlay"
     else
