@@ -272,7 +272,7 @@ return {
 
     -- Enable each server on its filetypes. Which servers, and for which
     -- filetypes, comes from plongitudes/langs.lua: only the languages this
-    -- machine sets up, and only servers whose binary mason installs here.
+    -- machine sets up.
     for _, server in ipairs(require("plongitudes.langs").servers()) do
       vim.api.nvim_create_autocmd("FileType", {
         pattern = server.ft,

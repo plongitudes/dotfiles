@@ -3,8 +3,10 @@ return {
   lazy = false,
   enabled = true,
   config = function()
-    -- Use Mason's debugpy as the adapter (it has debugpy installed)
-    local debugpy_python = vim.fn.stdpath("data") .. "/mason/packages/debugpy/venv/Scripts/python.exe"
+    -- Use Mason's debugpy as the adapter (it has debugpy installed). A venv
+    -- puts its interpreter in Scripts\ on Windows and bin/ everywhere else.
+    local venv_python = vim.fn.has("win32") == 1 and "/venv/Scripts/python.exe" or "/venv/bin/python"
+    local debugpy_python = vim.fn.stdpath("data") .. "/mason/packages/debugpy" .. venv_python
 
     -- Setup nvim-dap-python with Mason's debugpy
     require("dap-python").setup(debugpy_python, {

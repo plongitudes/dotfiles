@@ -12,9 +12,9 @@ local linters_by_ft = {
   zsh = { "zsh" },
 }
 
--- Drop linters this machine doesn't install (language not set up, or no build
--- for this platform -- see plongitudes/langs.lua); a missing binary would
--- otherwise raise an error on every lint.
+-- Drop linters for languages this machine doesn't set up (see
+-- plongitudes/langs.lua); a missing binary would otherwise raise an error on
+-- every lint.
 local langs = require("plongitudes.langs")
 for ft, names in pairs(linters_by_ft) do
   local wanted = vim.tbl_filter(langs.wants, names)

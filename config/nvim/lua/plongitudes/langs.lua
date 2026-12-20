@@ -15,8 +15,8 @@ local M = {}
 -- Menu order.
 M.names = { "python", "lua", "shell", "ruby", "nix", "swift" }
 
--- `lsp` maps an LSP config name (see nvim-lspconfig.lua) to the mason tool that
--- provides its binary, so a server is only enabled when its tool is wanted.
+-- `mason` lists a language's tools by their mason package name. `lsp` maps an
+-- LSP config name (see nvim-lspconfig.lua) to the tool that is its binary.
 local registry = {
   python = {
     ft = { "python" },
@@ -69,10 +69,12 @@ local base_parsers = {
   "vimdoc",
 }
 
--- Mason tools left out on a platform, keyed "<sysname>_<machine>" from uname.
--- The value is the reason, for whoever reads this next.
-local skip = {
-  -- Raspberry Pi OS
+-- Tools that Nix provides on a platform instead of mason, keyed
+-- "<sysname>_<machine>" from uname. Mason leaves them out; everything else
+-- (LSP, lint, format) finds the Nix binary on $PATH and carries on as usual.
+-- The value is why mason isn't the source there.
+local from_nix = {
+  -- Raspberry Pi OS: installed by home/raspios.nix; keep the two in step.
   linux_aarch64 = {
     selene = "mason registry has no linux arm64 binary",
     ["nil"] = "mason builds it with cargo: too slow on a Pi",
@@ -105,10 +107,10 @@ function M.selected()
   end, M.names)
 end
 
--- Mason tools to install: selected languages, minus this platform's skips.
+-- Mason tools to install: selected languages, minus what Nix provides here.
 -- `plat` overrides the detected platform (for checking another machine's list).
 function M.tools(plat)
-  local skipped = skip[plat or platform()] or {}
+  local skipped = from_nix[plat or platform()] or {}
   local out = {}
   for _, name in ipairs(M.selected()) do
     for _, tool in ipairs(registry[name].mason) do
@@ -129,24 +131,25 @@ function M.parsers()
   return out
 end
 
--- True unless `tool` is a mason tool this machine deliberately leaves out.
+-- True unless `tool` belongs to a language this machine doesn't set up.
 -- Names the registry doesn't know (e.g. the `zsh` linter) are always wanted.
+-- Deliberately independent of where the binary comes from (mason or Nix).
 function M.wants(tool)
-  local known = false
-  for _, lang in pairs(registry) do
-    known = known or vim.list_contains(lang.mason, tool)
+  local selected = M.selected()
+  for name, lang in pairs(registry) do
+    if vim.list_contains(lang.mason, tool) then
+      return vim.list_contains(selected, name)
+    end
   end
-  return not known or vim.list_contains(M.tools(), tool)
+  return true
 end
 
 -- LSP servers to enable, as { name = <lsp config>, ft = <filetypes> }.
 function M.servers()
   local out = {}
   for _, name in ipairs(M.selected()) do
-    for server, tool in pairs(registry[name].lsp or {}) do
-      if M.wants(tool) then
-        out[#out + 1] = { name = server, ft = registry[name].ft }
-      end
+    for server in pairs(registry[name].lsp or {}) do
+      out[#out + 1] = { name = server, ft = registry[name].ft }
     end
   end
   return out
