@@ -9,23 +9,9 @@ return {
   config = function()
     -- main branch has no module system: install parsers explicitly, then
     -- enable highlighting per-buffer (highlight/indent/fold live in core now).
-    require("nvim-treesitter").install({
-      "bash",
-      "html",
-      "javascript",
-      "json",
-      "lua",
-      "markdown",
-      "markdown_inline",
-      "nix",
-      "python",
-      "query",
-      "regex",
-      "ruby",
-      "sql",
-      "vim",
-      "vimdoc",
-    })
+    -- The parser list lives in plongitudes/langs.lua (base set + the languages
+    -- this machine sets up).
+    require("nvim-treesitter").install(require("plongitudes.langs").parsers())
 
     -- Start treesitter highlighting on any filetype that has a parser; the size
     -- guard skips very large files. Indentation is intentionally left to Neovim's

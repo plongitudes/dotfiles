@@ -25,10 +25,92 @@ PROFILE_FILE="$PROFILE_DIR/profile"   # which flake profile this machine builds
 # HM_CONFIG is chosen in phase 2.5 and persisted to $PROFILE_FILE — no machine
 # identity is hardcoded here (this bootstrap is public).
 
-# ── messaging helpers ─────────────────────────────────────────────────────
-say()  { printf '\n...---===### [[[ %s ]]]\n' "$1"; }
-step() { printf '      %s\n' "$1"; }
+# ── UI helpers ────────────────────────────────────────────────────────────
+# Prompts and headings go through gum (charmbracelet) once it's available. It
+# can't be there from the start: gum comes from Nix, and phases 0-2 are what
+# install Nix and clone the repo. So every helper has a plain printf/read
+# fallback, used until setup_gum (after phase 2) fills in $GUM — and for the
+# whole run if fetching gum fails.
+GUM=""
 have() { command -v "$1" >/dev/null 2>&1; }
+
+say() {
+    if [ -n "$GUM" ]; then
+        printf '\n'
+        "$GUM" style --bold --foreground 214 --border rounded --padding '0 1' "$1"
+    else
+        printf '\n...---===### [[[ %s ]]]\n' "$1"
+    fi
+}
+
+step() {
+    if [ -n "$GUM" ]; then "$GUM" style --faint "  $1"; else printf '      %s\n' "$1"; fi
+}
+
+# confirm <question> <y|n> — yes/no with a default; returns 0 for yes.
+confirm() {
+    local rc=0 ans
+    if [ -n "$GUM" ]; then
+        if [ "$2" = y ]; then "$GUM" confirm "$1" || rc=$?; else "$GUM" confirm --default=false "$1" || rc=$?; fi
+        # gum reads keys in raw mode, so Ctrl-C reaches it rather than this
+        # script; it reports 130. Treat that as "abort", not as "no".
+        if [ "$rc" -eq 130 ]; then exit 130; fi
+        return "$rc"
+    fi
+    if [ "$2" = y ]; then printf '\n      %s [Y/n]: ' "$1"; else printf '\n      %s [y/N]: ' "$1"; fi
+    read -r ans
+    case "${ans:-$2}" in [yY]*) return 0 ;; *) return 1 ;; esac
+}
+
+# ask <prompt> [default] — one line of text on stdout.
+ask() {
+    local ans
+    if [ -n "$GUM" ]; then
+        "$GUM" input --prompt "$1: " --value "${2:-}"
+    else
+        printf '\n      %s%s: ' "$1" "${2:+ [$2]}" >&2
+        read -r ans
+        printf '%s\n' "${ans:-${2:-}}"
+    fi
+}
+
+# pick_one <header> <default> <option>... — the chosen option on stdout.
+pick_one() {
+    local header="$1" default="$2"
+    shift 2
+    if [ -n "$GUM" ]; then
+        "$GUM" choose --header "$header" --selected "$default" "$@"
+    else
+        printf '\n      %s\n' "$header" >&2
+        printf '        %s\n' "$@" >&2
+        ask "choice" "$default"
+    fi
+}
+
+# pick_many <header> <preselected, comma-separated> <option>... — the chosen
+# options on stdout, one per line. Choosing nothing is a valid answer.
+pick_many() {
+    local header="$1" preselected="$2" ans
+    shift 2
+    if [ -n "$GUM" ]; then
+        "$GUM" choose --no-limit --header "$header" --selected "$preselected" "$@"
+    else
+        printf '\n      %s\n' "$header" >&2
+        printf '        %s\n' "$@" >&2
+        ans="$(ask "space-separated, or 'none'" "$(printf '%s' "$preselected" | tr ',' ' ')")"
+        # One option per line, so the unquoted split is the point.
+        # shellcheck disable=SC2086
+        if [ "$ans" != none ]; then printf '%s\n' $ans; fi
+    fi
+}
+
+# Fetch gum at the version flake.lock pins (--inputs-from), so it is the same
+# gum on every machine and shares the store with the switch that follows.
+setup_gum() {
+    local out
+    out="$(nix build --inputs-from "$DOTFILES" nixpkgs#gum --no-link --print-out-paths 2>/dev/null)" || return 0
+    if [ -x "$out/bin/gum" ]; then GUM="$out/bin/gum"; fi
+}
 
 # ── args ──────────────────────────────────────────────────────────────────
 # The script is re-runnable: every phase below is guarded to skip work already
@@ -98,6 +180,9 @@ else
     say "Dotfiles already present at $DOTFILES — skipping clone"
 fi
 
+# Nix and the repo both exist from here on, so the rest of the run gets gum.
+setup_gum
+
 # ── phase 2.5: select this machine's profile ──────────────────────────────
 # switch()/nixie() (aliases.zsh) build the flake profile named in $PROFILE_FILE,
 # NOT the hostname — so no machine identity lives in the public repo. Persist the
@@ -116,9 +201,7 @@ else
     step "darwin-personal — personal Mac"
     step "darwin-work     — work Mac"
     step "raspios         — Raspberry Pi OS (aarch64)"
-    printf '      profile [%s]: ' "$default_profile"
-    read -r HM_CONFIG
-    HM_CONFIG="${HM_CONFIG:-$default_profile}"
+    HM_CONFIG="$(pick_one "profile" "$default_profile" darwin-personal darwin-work raspios)"
     mkdir -p "$PROFILE_DIR"
     printf '%s\n' "$HM_CONFIG" > "$PROFILE_FILE"
     step "wrote $PROFILE_FILE"
@@ -132,8 +215,7 @@ fi
 # box).
 UNDISCLOSED="${HOME}/.undisclosed"
 if [ ! -d "$UNDISCLOSED/.git" ]; then
-    printf '\n      private overlay repo URL (blank to skip): '
-    read -r OVERLAY_URL
+    OVERLAY_URL="$(ask "private overlay repo URL (blank to skip)")"
     if [ -n "${OVERLAY_URL:-}" ]; then
         say "Cloning private overlay → $UNDISCLOSED"
         git clone "$OVERLAY_URL" "$UNDISCLOSED"
@@ -167,12 +249,12 @@ nix run home-manager/master -- switch --impure -b backup --flake "$DOTFILES#$HM_
 # predates it.)
 mise_bin="${HOME}/.nix-profile/bin/mise"
 if [ -x "$mise_bin" ]; then
-    printf '\n      install mise-pinned dev tools now (go, node, python, rust, …)? [y/N]: '
-    read -r ans
-    case "$ans" in
-        [yY]*) say "Installing mise-pinned tools"; "$mise_bin" install ;;
-        *)     step "skipped — run 'mise install' later to fetch them" ;;
-    esac
+    if confirm "install mise-pinned dev tools now (go, node, python, rust, …)?" n; then
+        say "Installing mise-pinned tools"
+        "$mise_bin" install
+    else
+        step "skipped — run 'mise install' later to fetch them"
+    fi
 fi
 
 # ── phase 3.6 (optional): install nvim plugins + LSP tooling ───────────────
@@ -184,21 +266,44 @@ fi
 # missing); mason relies on a timeout guard + its own logging (no stable API to
 # gate on). Called non-blocking — any failure lands in $warnings for the end-of-run
 # summary rather than aborting. Skip to install later via a normal nvim launch.
+#
+# First, which languages: config/nvim/lua/plongitudes/langs.lua holds the
+# per-language tooling (mason tools, treesitter parsers, LSP servers) and reads
+# this machine's choice from $LANGS_FILE — one name per line; no file means all
+# of them. The menu's options come from that same Lua file, so there is no
+# second list to keep in step. Asked even if the install below is skipped: nvim
+# installs treesitter parsers on its first launch either way. Re-run this script
+# to change the choice (the menu starts from the saved one).
+LANGS_FILE="$PROFILE_DIR/nvim-langs"
 nvim_bin="${HOME}/.nix-profile/bin/nvim"
 if [ -x "$nvim_bin" ]; then
-    printf '\n      install nvim plugins + LSP tooling now (lazy + mason)? [y/N]: '
-    read -r ans
-    case "$ans" in
-        [yY]*)
-            say "Syncing lazy.nvim plugins"
-            NVIM="$nvim_bin" "$DOTFILES/bin/nvim-lazy-sync" \
-                || warnings+=("lazy plugin install incomplete — editor may be degraded; re-run bin/nvim-lazy-sync or :Lazy sync")
-            say "Installing mason tools (LSP / formatters / linters)"
-            NVIM="$nvim_bin" "$DOTFILES/bin/nvim-mason-install" \
-                || warnings+=("mason tool install had problems — re-run bin/nvim-mason-install or use :Mason")
-            ;;
-        *) step "skipped — launch nvim later; plugins + tools install on first run" ;;
-    esac
+    all_langs="$("$nvim_bin" --headless -u NONE --cmd "set rtp^=$DOTFILES/config/nvim" \
+        -c 'lua io.stdout:write(table.concat(require("plongitudes.langs").names, "\n"), "\n")' \
+        -c 'qa!' 2>/dev/null || true)"
+    if [ -n "$all_langs" ]; then
+        say "Select the languages nvim sets up on this machine"
+        step "each brings its LSP server, formatter, linter and treesitter parser"
+        if [ -f "$LANGS_FILE" ]; then current="$(cat "$LANGS_FILE")"; else current="$all_langs"; fi
+        # $all_langs is one bare word per line; splitting it is the point.
+        # shellcheck disable=SC2086
+        chosen="$(pick_many "languages" "$(printf '%s' "$current" | tr '\n' ',')" $all_langs)"
+        mkdir -p "$PROFILE_DIR"
+        printf '%s\n' "$chosen" > "$LANGS_FILE"
+        step "wrote $LANGS_FILE"
+    else
+        warnings+=("could not read the nvim language list — nvim will set up every language")
+    fi
+
+    if confirm "install nvim plugins + LSP tooling now (lazy + mason)?" n; then
+        say "Syncing lazy.nvim plugins"
+        NVIM="$nvim_bin" "$DOTFILES/bin/nvim-lazy-sync" \
+            || warnings+=("lazy plugin install incomplete — editor may be degraded; re-run bin/nvim-lazy-sync or :Lazy sync")
+        say "Installing mason tools (LSP / formatters / linters)"
+        NVIM="$nvim_bin" "$DOTFILES/bin/nvim-mason-install" \
+            || warnings+=("mason tool install had problems — re-run bin/nvim-mason-install or use :Mason")
+    else
+        step "skipped — launch nvim for plugins; bin/nvim-mason-install for the LSP tooling"
+    fi
 fi
 
 # ── phase 4 (macOS only, LAST): Homebrew ──────────────────────────────────
@@ -264,12 +369,11 @@ if [ "$os" = "Darwin" ] && [ -d /Applications/Hammerspoon.app ]; then
         step "This will open System Settings → Privacy & Security → Bluetooth."
         step "In that pane: click +, choose /Applications/Hammerspoon.app, and make sure its toggle is on."
         step "Then launch Hammerspoon and grant Accessibility when it asks."
-        printf '\n      open System Settings now? [Y/n]: '
-        read -r ans
-        case "$ans" in
-            [nN]*) step "skipped — grant it later; Hammerspoon's console shows 'bt: … failed' until you do" ;;
-            *)     open "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth" ;;
-        esac
+        if confirm "open System Settings now?" y; then
+            open "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth"
+        else
+            step "skipped — grant it later; Hammerspoon's console shows 'bt: … failed' until you do"
+        fi
         warnings+=("Hammerspoon Bluetooth permission was missing or unverifiable — confirm it in System Settings → Privacy & Security → Bluetooth")
     fi
 fi

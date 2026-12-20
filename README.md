@@ -31,6 +31,8 @@ vi bootstrap.sh
 
 The brew formulae/casks in `bootstrap.sh` should be altered to taste, unless you're me, in which case you're already set.
 
+Once Nix is in, the prompts run through [gum](https://github.com/charmbracelet/gum). One of them is a menu of languages for nvim to set up (LSP server, formatter, linter, treesitter parser). The choice is saved to `~/.config/dotfiles/nvim-langs`, and `config/nvim/lua/plongitudes/langs.lua` is the single list it picks from; that file also drops tools that have no sensible build for a platform (a Raspberry Pi skips the ones Mason would compile with cargo). Re-run `bootstrap.sh` to change the selection.
+
 ### Day to day
 Once it's live, three commands carry most of the weight (all defined in `aliases.zsh`):
 

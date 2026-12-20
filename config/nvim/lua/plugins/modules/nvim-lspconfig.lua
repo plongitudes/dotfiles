@@ -270,38 +270,16 @@ return {
       },
     }
 
-    -- Enable basedpyright and ruff for Python files
-    vim.api.nvim_create_autocmd("FileType", {
-      pattern = "python",
-      callback = function(args)
-        vim.lsp.enable("basedpyright")
-        vim.lsp.enable("ruff")
-      end,
-    })
-
-    -- Enable lua_ls for Lua files
-    vim.api.nvim_create_autocmd("FileType", {
-      pattern = "lua",
-      callback = function()
-        vim.lsp.enable("lua_ls")
-      end,
-    })
-
-    -- Enable nil for nix configs
-    vim.api.nvim_create_autocmd("FileType", {
-      pattern = "nix",
-      callback = function()
-        vim.lsp.enable("nil_ls")
-      end,
-    })
-
-    -- Enable bashls for shell scripts. zsh is excluded: bashls parses with a
-    -- bash grammar and reports zsh-only syntax as errors.
-    vim.api.nvim_create_autocmd("FileType", {
-      pattern = { "sh", "bash" },
-      callback = function()
-        vim.lsp.enable("bashls")
-      end,
-    })
+    -- Enable each server on its filetypes. Which servers, and for which
+    -- filetypes, comes from plongitudes/langs.lua: only the languages this
+    -- machine sets up, and only servers whose binary mason installs here.
+    for _, server in ipairs(require("plongitudes.langs").servers()) do
+      vim.api.nvim_create_autocmd("FileType", {
+        pattern = server.ft,
+        callback = function()
+          vim.lsp.enable(server.name)
+        end,
+      })
+    end
   end,
 }
