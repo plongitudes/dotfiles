@@ -166,17 +166,28 @@ fi
 # Determinate Systems installer: flakes + nix-command on by default, manages
 # the /nix APFS volume, and survives macOS upgrades (the classic pain point
 # the official installer leaves you to fix by hand).
-if ! have nix; then
+#
+# "Installed" is judged by the install itself, not by PATH: a shell opened
+# before the install (or one that doesn't read the profile hook, like a bare
+# bash on Raspberry Pi OS) has no `nix` on PATH even though /nix is complete,
+# and re-running the installer there only downloads it again to be told so.
+# So load Nix's profile script first if it exists, then look.
+nix_profile=/nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
+load_nix() {
+    if [ -e "$nix_profile" ]; then
+        # shellcheck disable=SC1090
+        . "$nix_profile"
+    fi
+}
+
+load_nix
+if have nix; then
+    say "Nix already installed — skipping"
+else
     say "Installing Nix (Determinate Systems installer)"
     curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix \
         | sh -s -- install --no-confirm
-    # bring nix onto PATH for the rest of THIS script run
-    if [ -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ]; then
-        # shellcheck disable=SC1091
-        . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
-    fi
-else
-    say "Nix already installed — skipping"
+    load_nix # bring nix onto PATH for the rest of THIS script run
 fi
 
 # ── phase 2: clone the dotfiles repo ──────────────────────────────────────
