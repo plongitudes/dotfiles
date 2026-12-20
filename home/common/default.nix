@@ -138,7 +138,7 @@ in {
     bat-extras.batman
     bat-extras.batpipe
     bat-extras.batwatch
-    bat-extras.prettybat
+    # bat-extras.prettybat lives in ../heavy.nix (opt-in per profile)
     ripgrep # provides `rg`
     tree
     fortune # fortsplat() (zshrc) + `fort` alias — the fzf border label

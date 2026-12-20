@@ -38,14 +38,15 @@
     # in aliases.zsh. darwin-personal/darwin-work are identical today; add
     # `modules = [ ./home/common/work.nix ]` to darwin-work when it diverges.
     homeConfigurations = {
-      darwin-personal = mkHome {};
-      darwin-work = mkHome {};
+      darwin-personal = mkHome {modules = [./home/heavy.nix];};
+      darwin-work = mkHome {modules = [./home/heavy.nix];};
 
       # Raspberry Pi OS (Debian, aarch64): standalone home-manager on a
       # non-NixOS distro, same path as the Macs. Deliberately NOT named linux-*:
       # switch()/nixie() send that prefix to nixos-rebuild. genericLinux is the
       # HM glue for a foreign distro (profile env, XDG_DATA_DIRS, …) — set here
       # rather than in home/common so the future NixOS host doesn't inherit it.
+      # No ./home/heavy.nix: that is the 2.8 GiB this box can do without.
       raspios = mkHome {
         system = piSystem;
         modules = [
