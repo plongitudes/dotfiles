@@ -181,6 +181,9 @@ else
 fi
 
 # Nix and the repo both exist from here on, so the rest of the run gets gum.
+# Announced because it can be the run's first nixpkgs fetch: slow and, with
+# stderr hidden, otherwise silent.
+step "fetching gum for the prompts…"
 setup_gum
 
 # ── phase 2.5: select this machine's profile ──────────────────────────────
