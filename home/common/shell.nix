@@ -16,13 +16,19 @@
   # plugin prompts to rebuild on every shell. The `.so` is already a valid arm64
   # Mach-O bundle (just misnamed), so add a `.bundle` symlink beside it on Darwin.
   # (Works around a nixpkgs-darwin packaging quirk; upstream fix would drop this.)
-  fzf-tab = pkgs.zsh-fzf-tab.overrideAttrs (old: {
-    postInstall =
-      (old.postInstall or "")
-      + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-        ln -s fzftab.so "$out/share/fzf-tab/modules/Src/aloxaf/fzftab.bundle"
-      '';
-  });
+  # Linux takes the stock package: any overrideAttrs, even a no-op one, changes
+  # the derivation hash and trades the binary-cache hit for a local compile.
+  fzf-tab =
+    if pkgs.stdenv.hostPlatform.isDarwin
+    then
+      pkgs.zsh-fzf-tab.overrideAttrs (old: {
+        postInstall =
+          (old.postInstall or "")
+          + ''
+            ln -s fzftab.so "$out/share/fzf-tab/modules/Src/aloxaf/fzftab.bundle"
+          '';
+      })
+    else pkgs.zsh-fzf-tab;
 
   # Restore the saved tmux session ONCE per server, when the first session is
   # created. continuum's built-in boot-restore runs resurrect from a detached

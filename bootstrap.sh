@@ -11,8 +11,10 @@
 # other — so the reproducible core is fully working before any imperative
 # brew step runs.
 #
-# NOT for a Linux/NixOS host: those provision via nixos-rebuild (see the
-# linux-* host config under hosts/, reserved for M6+), not this script.
+# Also the path for a non-NixOS Linux box (Raspberry Pi OS → the raspios
+# profile): same Nix + home-manager flow, minus the macOS-only phases. NOT for
+# a NixOS host: those provision via nixos-rebuild (see the linux-* host config
+# under hosts/, reserved for M6+), not this script.
 
 set -euo pipefail
 
@@ -63,6 +65,12 @@ if [ "$os" = "Darwin" ]; then
         xcode-select --install || true
         exit 1
     fi
+elif [ "$os" = "Linux" ]; then
+    # Raspberry Pi OS Lite ships without git. Named here rather than apt-installed
+    # for you: the fix is one command and this script otherwise needs no sudo.
+    for tool in git curl; do
+        have "$tool" || { echo "bootstrap.sh: $tool not found — sudo apt install git curl, then re-run" >&2; exit 1; }
+    done
 fi
 
 # ── phase 1: install Nix (flakes-enabled) ─────────────────────────────────
@@ -103,12 +111,14 @@ elif [ -f "$PROFILE_FILE" ]; then
     HM_CONFIG="$(cat "$PROFILE_FILE")"
     say "Using existing profile: $HM_CONFIG (pass --profile <name> to change)"
 else
+    if [ "$os" = "Linux" ]; then default_profile="raspios"; else default_profile="darwin-personal"; fi
     say "Select this machine's profile"
     step "darwin-personal — personal Mac"
-    step "darwin-work       — work Mac"
-    printf '      profile [darwin-personal]: '
+    step "darwin-work     — work Mac"
+    step "raspios         — Raspberry Pi OS (aarch64)"
+    printf '      profile [%s]: ' "$default_profile"
     read -r HM_CONFIG
-    HM_CONFIG="${HM_CONFIG:-darwin-personal}"
+    HM_CONFIG="${HM_CONFIG:-$default_profile}"
     mkdir -p "$PROFILE_DIR"
     printf '%s\n' "$HM_CONFIG" > "$PROFILE_FILE"
     step "wrote $PROFILE_FILE"
@@ -139,15 +149,14 @@ fi
 # colliding file to <name>.backup instead of aborting, so this is safe on a
 # box that isn't perfectly fresh. --impure because the flake derives
 # home.username from $USER (getEnv), so no username is committed to the repo.
-if [ "$os" = "Darwin" ]; then
-    say "Running home-manager switch (#$HM_CONFIG) — this does the real work"
-    nix run home-manager/master -- switch --impure -b backup --flake "$DOTFILES#$HM_CONFIG"
-elif [ "$os" = "Linux" ]; then
-    say "Linux host detected"
-    step "This repo provisions Linux via nixos-rebuild, not home-manager"
+if [ -e /etc/NIXOS ]; then
+    say "NixOS host detected"
+    step "This repo provisions NixOS via nixos-rebuild, not home-manager"
     step "standalone. See the linux-* NixOS host config under hosts/ (M6+). Stopping here."
     exit 0
 fi
+say "Running home-manager switch (#$HM_CONFIG) — this does the real work"
+nix run home-manager/master -- switch --impure -b backup --flake "$DOTFILES#$HM_CONFIG"
 
 # ── phase 3.5 (optional): install mise-pinned dev tools ───────────────────
 # home-manager installs mise + writes ~/.config/mise/config.toml, but the pinned

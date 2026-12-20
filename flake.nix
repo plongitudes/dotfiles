@@ -18,6 +18,7 @@
   }: let
     darwinSystem = "aarch64-darwin";
     # linuxSystem = "x86_64-linux";  # reserved for the linux-* profile at M6+
+    piSystem = "aarch64-linux";
 
     # Build a standalone home-manager config from the shared module plus any
     # profile-specific modules. Username/home-dir are derived from $USER at build
@@ -39,6 +40,23 @@
     homeConfigurations = {
       darwin-personal = mkHome {};
       darwin-work = mkHome {};
+
+      # Raspberry Pi OS (Debian, aarch64): standalone home-manager on a
+      # non-NixOS distro, same path as the Macs. Deliberately NOT named linux-*:
+      # switch()/nixie() send that prefix to nixos-rebuild. genericLinux is the
+      # HM glue for a foreign distro (profile env, XDG_DATA_DIRS, …) — set here
+      # rather than in home/common so the future NixOS host doesn't inherit it.
+      raspios = mkHome {
+        system = piSystem;
+        modules = [
+          {
+            targets.genericLinux.enable = true;
+            # No Nix GUI apps in this config, so skip the mesa driver bundle
+            # (~270 MiB) and the sudo-installed systemd unit that comes with it.
+            targets.genericLinux.gpu.enable = false;
+          }
+        ];
+      };
     };
 
     # Reserved for M6+ — full NixOS host config for the homelab VM:

@@ -142,8 +142,8 @@ alias ez='exec zsh'
 
 # `switch` — rebuild this machine from ~/.dotfiles. Dispatches on the selected
 # profile (~/.config/dotfiles/profile, or $DOTFILES_PROFILE) rather than the
-# hostname, so no machine identity lives in this public repo. `darwin-*` profiles
-# use home-manager, `linux-*` use nixos-rebuild. All builds pass `--impure` because
+# hostname, so no machine identity lives in this public repo. `linux-*` profiles
+# use nixos-rebuild; everything else (`darwin-*`, `raspios`) uses home-manager. All builds pass `--impure` because
 # the flake derives home.username from $USER (getEnv). Args pass through, e.g.
 # `switch -b backup` or `switch --show-trace`.
 #
@@ -259,7 +259,7 @@ function nixie() {
     local rebuild
     local profile="${DOTFILES_PROFILE:-$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/dotfiles/profile" 2>/dev/null)}"
     case "$profile" in
-        darwin-*)
+        darwin-*|raspios)
             local built active
             built=$(nix build --no-link --print-out-paths --impure \
                 "$d#homeConfigurations.$profile.activationPackage" 2>/dev/null)
