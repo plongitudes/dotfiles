@@ -106,10 +106,17 @@ pick_many() {
 
 # Fetch gum at the version flake.lock pins (--inputs-from), so it is the same
 # gum on every machine and shares the store with the switch that follows.
+# Only stdout is captured: nix draws its own progress bar on stderr, and this
+# can be the run's first nixpkgs fetch (a minute on a Pi), so let it show.
 setup_gum() {
     local out
-    out="$(nix build --inputs-from "$DOTFILES" nixpkgs#gum --no-link --print-out-paths 2>/dev/null)" || return 0
-    if [ -x "$out/bin/gum" ]; then GUM="$out/bin/gum"; fi
+    step "fetching gum for the prompts…"
+    if out="$(nix build --inputs-from "$DOTFILES" nixpkgs#gum --no-link --print-out-paths)" \
+        && [ -x "$out/bin/gum" ]; then
+        GUM="$out/bin/gum"
+    else
+        step "couldn't fetch gum — carrying on with plain prompts"
+    fi
 }
 
 # ── args ──────────────────────────────────────────────────────────────────
@@ -181,9 +188,6 @@ else
 fi
 
 # Nix and the repo both exist from here on, so the rest of the run gets gum.
-# Announced because it can be the run's first nixpkgs fetch: slow and, with
-# stderr hidden, otherwise silent.
-step "fetching gum for the prompts…"
 setup_gum
 
 # ── phase 2.5: select this machine's profile ──────────────────────────────
