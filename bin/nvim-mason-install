@@ -3,13 +3,11 @@
 # nvim-mason-install — headless mason tool install (LSP servers / formatters /
 # linters) with a timeout guard. Runs MasonToolsInstallSync (blocks until done).
 #
-# NOTE on error visibility: unlike bin/nvim-lazy-sync — where lazy exposes a clean
-# way to check every plugin's install dir — mason-tool-installer exposes NO stable
-# runtime API to read its configured tool list (settings module isn't requireable,
-# no accessor on the main module, and MasonToolsUpdateCompleted is empty when
-# everything's already installed). Rather than hardcode a drift-prone copy of the
-# list, we rely on mason's OWN logging (which streams to the terminal, so a failed
-# download is emitted) plus the timeout guard for the known deadlock-on-bad-tool.
+# Error visibility: mason-tool-installer reports nothing useful in headless mode
+# when a tool fails, so after the install this checks mason's registry against
+# the tool list in config/nvim/lua/plongitudes/langs.lua (the same list
+# mason-tool-installer is given) and exits 3 naming anything missing. The
+# timeout guards the known deadlock on a bad tool name.
 # Meant to be called non-blocking (bootstrap warns + continues) — mason tooling
 # isn't required for a working editor; re-run this or use :Mason later.
 # Override the timeout with MASON_TIMEOUT (seconds).
@@ -27,14 +25,20 @@ timeout_bin="$(command -v timeout || command -v gtimeout || true)"
 mason_timeout="${MASON_TIMEOUT:-300}"
 run() { if [ -n "$timeout_bin" ]; then "$timeout_bin" "$mason_timeout" "$@"; else "$@"; fi; }
 
+# After the install, check every tool the registry (plongitudes/langs.lua) wants
+# on this machine against what mason actually has; exit 3 naming the gaps. This
+# is the per-tool error check: a failed install (e.g. no npm on PATH) is
+# otherwise silent in headless mode.
 run "$nvim_bin" --headless \
     -c 'Lazy load mason-tool-installer.nvim' \
     -c 'MasonToolsInstallSync' \
+    -c 'lua local missing = {} for _, tool in ipairs(require("plongitudes.langs").tools()) do if not require("mason-registry").is_installed(tool) then missing[#missing + 1] = tool end end if #missing > 0 then io.stderr:write("mason: not installed: " .. table.concat(missing, " ") .. "\n") vim.cmd("cquit 3") end' \
     -c 'quitall'
 rc=$?
 
 case "$rc" in
-  0)   echo "✓ mason: install finished (review output above for any per-tool errors)" ;;
+  0)   echo "✓ mason: every tool for this machine's languages is installed" ;;
+  3)   echo "⚠ mason: the tools named above did not install — npm / pip / gem on PATH? (mise provides them); :MasonLog has the reason (non-blocking)" >&2 ;;
   124) echo "⚠ mason install timed out after ${mason_timeout}s — re-run bin/nvim-mason-install or use :Mason (non-blocking)" >&2 ;;
   *)   echo "⚠ mason install exited $rc — see output above; :Mason to inspect (non-blocking)" >&2 ;;
 esac

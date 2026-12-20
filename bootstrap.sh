@@ -359,6 +359,9 @@ if [ -x "$nvim_bin" ]; then
     if [ -n "$all_langs" ]; then
         say "Select the languages nvim sets up on this machine"
         step "each brings its LSP server, formatter, linter and treesitter parser"
+        "$nvim_bin" --headless -u NONE --cmd "set rtp^=$DOTFILES/config/nvim" \
+            -c 'lua for name, note in pairs(require("plongitudes.langs").notes) do io.stdout:write(name, " — ", note, "\n") end' \
+            -c 'qa!' 2>/dev/null | while IFS= read -r note; do step "$note"; done || true
         if [ -f "$LANGS_FILE" ]; then current="$(cat "$LANGS_FILE")"; else current="$all_langs"; fi
         # $all_langs is one bare word per line; splitting it is the point.
         # shellcheck disable=SC2086
@@ -375,7 +378,13 @@ if [ -x "$nvim_bin" ]; then
         NVIM="$nvim_bin" "$DOTFILES/bin/nvim-lazy-sync" \
             || warnings+=("lazy plugin install incomplete — editor may be degraded; re-run bin/nvim-lazy-sync or :Lazy sync")
         say "Installing mason tools (LSP / formatters / linters)"
-        NVIM="$nvim_bin" "$DOTFILES/bin/nvim-mason-install" \
+        # Mason installs some tools with npm / pip / gem, which come from mise —
+        # and this shell predates mise's activation, so they aren't on PATH.
+        # Put mise's shims there for this one command; they pick versions from
+        # ~/mise.toml by walking up from cwd, hence the cd. A no-op if the mise
+        # install above was skipped (no shims dir).
+        (cd "$HOME" && PATH="${XDG_DATA_HOME:-$HOME/.local/share}/mise/shims:$PATH" \
+            NVIM="$nvim_bin" "$DOTFILES/bin/nvim-mason-install") \
             || warnings+=("mason tool install had problems — re-run bin/nvim-mason-install or use :Mason")
     else
         step "skipped — launch nvim for plugins; bin/nvim-mason-install for the LSP tooling"
@@ -456,14 +465,25 @@ fi
 
 # ── phase 5: login shell ──────────────────────────────────────────────────
 # home-manager installs zsh into the Nix profile but does NOT chsh you into it
-# (that needs root + an /etc/shells entry). Left as a manual step on purpose —
-# auto-editing /etc/shells + chsh from a bootstrap is the kind of hack that
-# bites later. Run these by hand if you want the Nix zsh as your login shell:
+# (that needs root + an /etc/shells entry). Offered, default no, because it is
+# the one system-level change in this script: it appends a line to /etc/shells
+# and changes the account's login shell, both through sudo. The path is the
+# profile symlink, not a store path, so it survives every later `switch`.
 nix_zsh="${HOME}/.nix-profile/bin/zsh"
 if [ -x "$nix_zsh" ] && [ "${SHELL:-}" != "$nix_zsh" ]; then
     say "Optional: make the Nix zsh your login shell"
-    step "sudo sh -c 'echo $nix_zsh >> /etc/shells'"
-    step "chsh -s $nix_zsh"
+    step "adds $nix_zsh to /etc/shells and runs chsh — both need sudo"
+    if confirm "switch your login shell to the Nix zsh?" n; then
+        if { grep -qxF "$nix_zsh" /etc/shells \
+                || printf '%s\n' "$nix_zsh" | sudo tee -a /etc/shells >/dev/null; } \
+            && sudo chsh -s "$nix_zsh" "$(id -un)"; then
+            step "done — takes effect at your next login"
+        else
+            warnings+=("login shell not changed — by hand: add $nix_zsh to /etc/shells, then chsh -s $nix_zsh")
+        fi
+    else
+        step "skipped — by hand later: add $nix_zsh to /etc/shells, then chsh -s $nix_zsh"
+    fi
 fi
 
 # ── summary ────────────────────────────────────────────────────────────────

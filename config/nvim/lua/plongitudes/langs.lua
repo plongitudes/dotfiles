@@ -15,6 +15,12 @@ local M = {}
 -- Menu order.
 M.names = { "python", "lua", "shell", "ruby", "nix", "swift" }
 
+-- Things a language needs that nothing here installs; bootstrap.sh prints them
+-- above the menu.
+M.notes = {
+  python = "inline notebook images (molten + image.nvim) need ImageMagick on PATH",
+}
+
 -- `mason` lists a language's tools by their mason package name. `lsp` maps an
 -- LSP config name (see nvim-lspconfig.lua) to the tool that is its binary.
 local registry = {
