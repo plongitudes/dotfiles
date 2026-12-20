@@ -465,15 +465,15 @@ fi
 
 # ── phase 5: login shell ──────────────────────────────────────────────────
 # home-manager installs zsh into the Nix profile but does NOT chsh you into it
-# (that needs root + an /etc/shells entry). Offered, default no, because it is
-# the one system-level change in this script: it appends a line to /etc/shells
+# (that needs root + an /etc/shells entry). Asked rather than assumed, because
+# it is the one system-level change in this script: it appends a line to /etc/shells
 # and changes the account's login shell, both through sudo. The path is the
 # profile symlink, not a store path, so it survives every later `switch`.
 nix_zsh="${HOME}/.nix-profile/bin/zsh"
 if [ -x "$nix_zsh" ] && [ "${SHELL:-}" != "$nix_zsh" ]; then
     say "Optional: make the Nix zsh your login shell"
     step "adds $nix_zsh to /etc/shells and runs chsh — both need sudo"
-    if confirm "switch your login shell to the Nix zsh?" n; then
+    if confirm "switch your login shell to the Nix zsh?" y; then
         if { grep -qxF "$nix_zsh" /etc/shells \
                 || printf '%s\n' "$nix_zsh" | sudo tee -a /etc/shells >/dev/null; } \
             && sudo chsh -s "$nix_zsh" "$(id -un)"; then
