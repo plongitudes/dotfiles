@@ -220,14 +220,61 @@ fi
 # the nvim molten loader expect). The URL is intentionally NOT hardcoded —
 # this bootstrap is public. Paste it to clone, or leave blank (e.g. on a work
 # box).
+#
+# A private repo wants an SSH URL (git@host:user/repo.git), and a fresh box has
+# no key to offer. So for an SSH URL with no key in ~/.ssh: generate one, show
+# the public half, and wait while it's added to the git host. Registering it is
+# left as a manual step on purpose — doing it from here would mean logging this
+# script into your git host, which is more access than a bootstrap should hold.
+# An existing key is never touched. A failed clone is not fatal: the overlay is
+# optional, so it becomes a warning and the switch still runs.
+
+# Prints the path of this user's first SSH public key, if there is one.
+ssh_pubkey() {
+    local f
+    for f in "$HOME"/.ssh/id_*.pub; do
+        if [ -f "$f" ]; then printf '%s\n' "$f"; return 0; fi
+    done
+    return 1
+}
+
 UNDISCLOSED="${HOME}/.undisclosed"
 if [ ! -d "$UNDISCLOSED/.git" ]; then
-    OVERLAY_URL="$(ask "private overlay repo URL (blank to skip)")"
-    if [ -n "${OVERLAY_URL:-}" ]; then
-        say "Cloning private overlay → $UNDISCLOSED"
-        git clone "$OVERLAY_URL" "$UNDISCLOSED"
-    else
+    OVERLAY_URL="$(ask "private overlay repo SSH URL (blank to skip)")"
+    if [ -z "${OVERLAY_URL:-}" ]; then
         step "skipped — no private overlay"
+    else
+        case "$OVERLAY_URL" in
+            git@*|ssh://*)
+                if ! pubkey="$(ssh_pubkey)"; then
+                    say "No SSH key on this machine — generating one"
+                    step "ssh-keygen asks for a passphrase next; empty is allowed"
+                    mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+                    ssh-keygen -t ed25519 -f "$HOME/.ssh/id_ed25519" -C "$(id -un)@$(hostname)"
+                    pubkey="$HOME/.ssh/id_ed25519.pub"
+                    say "Add this public key to your git host, then continue"
+                    step "GitHub: https://github.com/settings/ssh/new"
+                    printf '\n'
+                    cat "$pubkey"
+                    printf '\n'
+                    confirm "key added — clone the overlay now?" y || OVERLAY_URL=""
+                else
+                    step "using existing SSH key: $pubkey"
+                fi
+                ;;
+        esac
+        if [ -n "$OVERLAY_URL" ]; then
+            say "Cloning private overlay → $UNDISCLOSED"
+            until git clone "$OVERLAY_URL" "$UNDISCLOSED"; do
+                if [ -n "${pubkey:-}" ]; then step "if it was a permissions error, register this key first: $pubkey"; fi
+                if ! confirm "clone failed — try again?" y; then
+                    warnings+=("private overlay not cloned — re-run bootstrap.sh once the SSH key is registered")
+                    break
+                fi
+            done
+        else
+            warnings+=("private overlay not cloned — re-run bootstrap.sh once the SSH key is registered")
+        fi
     fi
 fi
 
