@@ -85,7 +85,7 @@ in {
         node = "latest";
         pipx = "latest";
         pnpm = "latest";
-        python = "3.11.9";
+        python = "3.11";
         rust = "latest";
         uv = "latest";
       };
